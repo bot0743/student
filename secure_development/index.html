@@ -1,0 +1,1518 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Безопасная разработка · Метрики тестирования защиты</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-1: #f5f7fb;
+    --bg-2: #eef2f9;
+    --surface: #ffffff;
+    --ink: #0f172a;
+    --ink-soft: #334155;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --accent: #4f46e5;
+    --accent-2: #0ea5e9;
+    --accent-soft: #eef2ff;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --rose: #e11d48;
+    --shadow-sm: 0 1px 2px rgba(15,23,42,.06), 0 1px 3px rgba(15,23,42,.05);
+    --shadow-md: 0 10px 30px -10px rgba(15,23,42,.18), 0 4px 10px -4px rgba(15,23,42,.08);
+    --radius: 18px;
+    --font: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    --mono: "JetBrains Mono", "SF Mono", "Consolas", "Menlo", monospace;
+  }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-1);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .deck {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 5vh 7vw 9vh;
+    background:
+      radial-gradient(1200px 600px at 88% -10%, rgba(79,70,229,.09), transparent 60%),
+      radial-gradient(900px 500px at -5% 110%, rgba(14,165,233,.08), transparent 60%),
+      linear-gradient(180deg, var(--bg-1), var(--bg-2));
+    opacity: 0;
+    transform: translateY(18px) scale(.99);
+    transition: opacity .45s cubic-bezier(.22,.61,.36,1),
+                transform .45s cubic-bezier(.22,.61,.36,1);
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .slide.active {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+
+  .progress {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    background: rgba(15,23,42,.06);
+    z-index: 60;
+  }
+  .progress__bar {
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    transition: width .45s cubic-bezier(.22,.61,.36,1);
+  }
+
+  .chrome {
+    position: fixed;
+    bottom: 22px;
+    right: 30px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    z-index: 60;
+  }
+
+  .counter {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    color: var(--muted);
+    background: rgba(255,255,255,.75);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--line);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+    box-shadow: var(--shadow-sm);
+    user-select: none;
+  }
+  .counter b { color: var(--ink); }
+
+  .navbtn {
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: rgba(255,255,255,.85);
+    backdrop-filter: blur(8px);
+    color: var(--ink-soft);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: transform .18s ease, background .18s ease, color .18s ease, border-color .18s ease;
+  }
+  .navbtn:hover { background: var(--accent); color: #fff; border-color: var(--accent); transform: translateY(-2px); }
+  .navbtn:active { transform: translateY(0) scale(.96); }
+  .navbtn svg { width: 18px; height: 18px; }
+
+  .brand {
+    position: fixed;
+    bottom: 26px;
+    left: 30px;
+    z-index: 60;
+    font-size: 12px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+    user-select: none;
+  }
+  .brand span { color: var(--accent); }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 18px;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 26px; height: 2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    border-radius: 2px;
+  }
+
+  h1.title {
+    font-size: clamp(40px, 4.6vw, 76px);
+    line-height: 1.04;
+    letter-spacing: -.025em;
+    font-weight: 800;
+    color: var(--ink);
+  }
+  h1.title .grad {
+    background: linear-gradient(100deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  h2.head {
+    font-size: clamp(28px, 2.9vw, 46px);
+    line-height: 1.1;
+    letter-spacing: -.02em;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 8px;
+  }
+  h2.head .accent { color: var(--accent); }
+
+  .lead {
+    font-size: clamp(15px, 1.15vw, 19px);
+    line-height: 1.6;
+    color: var(--ink-soft);
+    max-width: 68ch;
+  }
+
+  .subtitle {
+    font-size: clamp(15px, 1.2vw, 20px);
+    color: var(--muted);
+    line-height: 1.6;
+    max-width: 62ch;
+  }
+
+  .rule {
+    height: 1px;
+    background: linear-gradient(90deg, var(--line), transparent);
+    margin: 22px 0 26px;
+    max-width: 1100px;
+  }
+
+  .slide__inner { width: 100%; max-width: 1240px; margin: 0 auto; }
+  .center { text-align: center; }
+  .center .eyebrow { justify-content: center; }
+  .center .lead, .center .subtitle { margin-left: auto; margin-right: auto; }
+
+  .grid { display: grid; gap: 18px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 24px 24px 22px;
+    box-shadow: var(--shadow-sm);
+    position: relative;
+    overflow: hidden;
+    transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-md);
+    border-color: #d7dce8;
+  }
+  .card__num {
+    position: absolute;
+    top: 14px; right: 18px;
+    font-size: 40px;
+    font-weight: 800;
+    color: rgba(79,70,229,.08);
+    line-height: 1;
+    letter-spacing: -.04em;
+  }
+  .card__icon {
+    width: 42px; height: 42px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+  .card__icon svg { width: 22px; height: 22px; }
+  .card h3 {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    margin-bottom: 8px;
+    color: var(--ink);
+  }
+  .card p {
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .card p + p { margin-top: 8px; }
+  .card p strong { color: var(--ink-soft); font-weight: 600; }
+
+  .card.is-accent { border-top: 3px solid var(--accent); }
+  .card.is-sky    { border-top: 3px solid var(--accent-2); }
+  .card.is-green  { border-top: 3px solid var(--green); }
+  .card.is-amber  { border-top: 3px solid var(--amber); }
+  .card.is-rose   { border-top: 3px solid var(--rose); }
+
+  .card.is-accent .card__icon { background: var(--accent-soft); color: var(--accent); }
+  .card.is-sky .card__icon    { background: #e0f2fe; color: #0284c7; }
+  .card.is-green .card__icon  { background: #d1fae5; color: #059669; }
+  .card.is-amber .card__icon  { background: #fef3c7; color: #d97706; }
+  .card.is-rose .card__icon   { background: #ffe4e6; color: #be123c; }
+
+  .list { list-style: none; display: grid; gap: 12px; }
+  .list li {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    font-size: 15.5px;
+    line-height: 1.55;
+    color: var(--ink-soft);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 15px 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .list li .dot {
+    flex: 0 0 auto;
+    width: 26px; height: 26px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 800;
+    margin-top: 1px;
+  }
+  .list li strong { color: var(--ink); font-weight: 700; }
+  .list.compact li { padding: 12px 16px; font-size: 14.5px; }
+
+  .checks { list-style: none; display: grid; gap: 11px; }
+  .checks li {
+    display: flex; gap: 12px; align-items: flex-start;
+    font-size: 15px; line-height: 1.5; color: var(--ink-soft);
+  }
+  .checks li svg { flex: 0 0 auto; width: 20px; height: 20px; color: var(--green); margin-top: 2px; }
+  .checks li b { color: var(--ink); font-weight: 700; }
+
+  .compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  .compare__col {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px 24px;
+    box-shadow: var(--shadow-sm);
+  }
+  .compare__col.win {
+    border: 1.5px solid var(--accent);
+    box-shadow: 0 12px 34px -14px rgba(79,70,229,.35);
+  }
+  .compare__head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .compare__head h3 { font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+  .compare__head .tag {
+    font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+    padding: 5px 10px; border-radius: 999px;
+    background: #f1f5f9; color: var(--muted);
+  }
+  .compare__col.win .compare__head .tag { background: var(--accent-soft); color: var(--accent); }
+  .compare__col ul { list-style: none; display: grid; gap: 10px; }
+  .compare__col li {
+    font-size: 14.5px; line-height: 1.5; color: var(--muted);
+    padding-left: 18px; position: relative;
+  }
+  .compare__col li::before {
+    content: ""; position: absolute; left: 0; top: 8px;
+    width: 7px; height: 7px; border-radius: 2px;
+    background: #cbd5e1;
+  }
+  .compare__col.win li::before { background: var(--accent); }
+  .compare__col li b { color: var(--ink-soft); font-weight: 600; }
+
+  .code {
+    background: #0f172a;
+    border-radius: 16px;
+    padding: 20px 22px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.75;
+    color: #e2e8f0;
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+    border: 1px solid #1e293b;
+  }
+  .code .c-key { color: #c084fc; }
+  .code .c-fn  { color: #7dd3fc; }
+  .code .c-str { color: #86efac; }
+  .code .c-com { color: #64748b; font-style: italic; }
+  .code .c-num { color: #fbbf24; }
+  .code .c-err { color: #f87171; }
+  .code .c-suc { color: #34d399; }
+
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .fact {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow-sm);
+  }
+  .fact p { font-size: 14.5px; line-height: 1.55; color: var(--ink-soft); }
+  .fact p b { color: var(--ink); }
+
+  .timeline { position: relative; padding-left: 30px; display: grid; gap: 18px; }
+  .timeline::before {
+    content: ""; position: absolute; left: 8px; top: 8px; bottom: 8px;
+    width: 2px; background: linear-gradient(180deg, var(--accent), var(--accent-2), transparent);
+    border-radius: 2px;
+  }
+  .timeline__item { position: relative; }
+  .timeline__item::before {
+    content: ""; position: absolute; left: -30px; top: 6px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; border: 3px solid var(--accent);
+    box-shadow: 0 0 0 4px rgba(79,70,229,.12);
+  }
+  .timeline__item h4 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+  .timeline__item p { font-size: 14.5px; line-height: 1.55; color: var(--muted); }
+
+  .arch { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; align-items: stretch; }
+  .arch__layer {
+    border-radius: var(--radius);
+    padding: 20px 20px 18px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    display: flex; flex-direction: column;
+    position: relative;
+  }
+  .arch__layer .step {
+    font-size: 11px; font-weight: 800; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .arch__layer h3 { font-size: 19px; font-weight: 800; margin-bottom: 6px; letter-spacing: -.01em; }
+  .arch__layer p { font-size: 13.5px; color: var(--muted); line-height: 1.55; margin-bottom: 12px; }
+  .arch__layer .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+  .chip {
+    font-size: 11.5px; font-weight: 700;
+    padding: 5px 10px; border-radius: 999px;
+    background: #f1f5f9; color: var(--ink-soft);
+    border: 1px solid var(--line);
+  }
+  .arch__layer.l1 { border-top: 4px solid var(--accent-2); }
+  .arch__layer.l2 { border-top: 4px solid var(--accent); }
+  .arch__layer.l3 { border-top: 4px solid var(--green); }
+  .arch__layer.l4 { border-top: 4px solid var(--amber); }
+  .arch__layer.l1 .chip { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
+  .arch__layer.l2 .chip { background: var(--accent-soft); color: #4338ca; border-color: #c7d2fe; }
+  .arch__layer.l3 .chip { background: #d1fae5; color: #047857; border-color: #a7f3d0; }
+  .arch__layer.l4 .chip { background: #fef3c7; color: #b45309; border-color: #fde68a; }
+
+  .stack { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .stack__col {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 24px;
+    box-shadow: var(--shadow-sm);
+  }
+  .stack__col h3 { font-size: 18px; font-weight: 800; margin-bottom: 4px; }
+  .stack__col .meta { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; color: var(--accent); margin-bottom: 14px; }
+  .stack__col ul { list-style: none; display: grid; gap: 9px; }
+  .stack__col li { font-size: 14.5px; line-height: 1.5; color: var(--muted); padding-left: 16px; position: relative; }
+  .stack__col li::before { content: ""; position: absolute; left: 0; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-2); }
+
+  .title-slide { text-align: left; }
+  .title-slide .badge {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 8px 16px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line);
+    font-size: 13px; font-weight: 600; color: var(--ink-soft);
+    box-shadow: var(--shadow-sm); margin-bottom: 26px;
+  }
+  .title-slide .badge .pulse {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green); box-shadow: 0 0 0 4px rgba(16,185,129,.18);
+  }
+  .title-slide .meta-row {
+    display: flex; gap: 40px; margin-top: 38px; flex-wrap: wrap;
+  }
+  .title-slide .meta-row .k { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-bottom: 5px; }
+  .title-slide .meta-row .v { font-size: 16px; font-weight: 700; color: var(--ink); }
+
+  .quote {
+    font-size: clamp(20px, 1.9vw, 30px);
+    line-height: 1.45;
+    font-weight: 600;
+    color: var(--ink);
+    max-width: 30ch;
+  }
+  .quote .hl { color: var(--accent); }
+
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 26px; }
+  .stat {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 16px; padding: 20px 22px; box-shadow: var(--shadow-sm);
+  }
+  .stat .n { font-size: 32px; font-weight: 800; letter-spacing: -.03em; color: var(--accent); line-height: 1; margin-bottom: 8px; }
+  .stat .l { font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+
+  .pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .pill {
+    padding: 9px 16px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line);
+    font-size: 14px; font-weight: 600; color: var(--ink-soft);
+    box-shadow: var(--shadow-sm);
+  }
+  .pill.accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .split { display: grid; grid-template-columns: 1.05fr .95fr; gap: 34px; align-items: center; }
+  .split.top { align-items: start; }
+
+  .hint {
+    position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; color: var(--muted); letter-spacing: .04em;
+    background: rgba(255,255,255,.7); backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 7px 16px; z-index: 60; user-select: none;
+    transition: opacity .4s ease;
+  }
+  .hint.hide { opacity: 0; }
+  .hint kbd {
+    font-family: var(--mono); font-size: 11px;
+    background: #f1f5f9; border: 1px solid var(--line);
+    border-bottom-width: 2px; border-radius: 5px;
+    padding: 1px 6px; margin: 0 2px; color: var(--ink-soft);
+  }
+
+  .sev { display: grid; gap: 8px; }
+  .sev__row {
+    display: grid; grid-template-columns: 110px 1fr 60px;
+    align-items: center; gap: 12px;
+    font-size: 14px; color: var(--ink-soft);
+  }
+  .sev__bar {
+    height: 10px; border-radius: 999px; background: #e2e8f0;
+    overflow: hidden; position: relative;
+  }
+  .sev__fill {
+    height: 100%; border-radius: 999px;
+    transition: width .8s cubic-bezier(.22,.61,.36,1);
+  }
+  .sev__fill.crit { background: var(--rose); }
+  .sev__fill.high { background: #f97316; }
+  .sev__fill.med  { background: var(--amber); }
+  .sev__fill.low  { background: var(--green); }
+  .sev__val { font-weight: 700; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 1180px) {
+    .slide { padding: 4vh 5vw 8vh; }
+    .g4 { grid-template-columns: repeat(2, 1fr); }
+    .arch { grid-template-columns: repeat(2, 1fr); }
+    .facts { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-height: 760px) {
+    .slide { padding-top: 3.5vh; padding-bottom: 8vh; }
+    .card { padding: 18px 20px; }
+    .list li { padding: 12px 16px; font-size: 14.5px; }
+    .rule { margin: 16px 0 20px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="progress"><div class="progress__bar" id="progressBar"></div></div>
+
+<div class="deck" id="deck">
+
+  <!-- ============ 1. TITLE ============ -->
+  <section class="slide title-slide active">
+    <div class="slide__inner">
+      <div class="badge"><span class="pulse"></span> Лекция 12 · Финал первого семестра</div>
+      <h1 class="title">Безопасная<br>разработка и <span class="grad">метрики</span> защиты</h1>
+      <p class="subtitle" style="margin-top:22px; max-width:58ch;">
+        От OWASP Top 10 — к измеримому процессу проверки защиты
+        в вашем сквозном проекте.
+      </p>
+
+      <div class="meta-row">
+        <div>
+          <div class="k">Тема</div>
+          <div class="v">Автоматизация тестирования</div>
+        </div>
+        <div>
+          <div class="k">Инструменты</div>
+          <div class="v">Bandit · pip-audit · ZAP</div>
+        </div>
+        <div>
+          <div class="k">Цель</div>
+          <div class="v">Доказать защищённость</div>
+        </div>
+        <div>
+          <div class="k">Переход</div>
+          <div class="v">К практике →</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2. ПРОБЛЕМА ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Проблема</div>
+      <h2 class="head">Синдром <span class="accent">разовой проверки</span></h2>
+      <div class="rule"></div>
+
+      <div class="split top">
+        <div>
+          <p class="lead">
+            Типичная ситуация: код написан, <code>@login_required</code> добавлен,
+            формы экранированы, HTTPS включён. Кажется, защита готова.
+          </p>
+
+          <ul class="list compact" style="margin-top:22px;">
+            <li><span class="dot">!</span><span>Через месяц — <strong>новая форма</strong>. Уязвимость к XSS.</span></li>
+            <li><span class="dot">!</span><span>Через два — <strong>новая зависимость</strong>. Известная уязвимость из базы CVE.</span></li>
+            <li><span class="dot">!</span><span>Через три — <strong>новый эндпоинт</strong>. Отдаёт данные без проверки прав.</span></li>
+            <li><span class="dot">!</span><span>И всё, потому что «мы же уже сделали».</span></li>
+          </ul>
+        </div>
+
+        <div class="card is-rose" style="padding:28px;">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+          </div>
+          <h3 style="font-size:22px;">Безопасность — не галочка</h3>
+          <p style="font-size:15px; margin-top:10px;">
+            Защита, сделанная один раз в конце, перестаёт работать
+            при первом же изменении кода. Её нужно проверять
+            <strong style="color:var(--rose);">непрерывно</strong>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 3. СДВИГ ВЛЕВО ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Ответ · Сдвиг влево</div>
+      <h2 class="head">Сместить безопасность <span class="accent">влево</span></h2>
+      <div class="rule"></div>
+
+      <div class="split">
+        <div>
+          <p class="lead">
+            <strong>Сдвиг влево</strong> (shift-left) — это принцип: безопасность
+            встроена на каждом этапе разработки, а не прикручена сбоку в конце.
+          </p>
+
+          <ul class="checks" style="margin-top:22px;">
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
+              <span>Каждый <b>коммит</b> проходит проверку</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
+              <span>Каждая <b>зависимость</b> проверяется на известные уязвимости</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
+              <span>Каждое <b>развёртывание</b> сопровождается сканированием</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
+              <span>Проблема находится и закрывается <b>сразу</b></span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="card is-accent" style="padding:28px;">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          </div>
+          <p class="quote">Безопасная разработка — это культура, в которой безопасность — <span class="hl">общая ответственность</span>, а не отдельная услуга.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. 4 ЭТАПА ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Жизненный цикл · Где живёт безопасность</div>
+      <h2 class="head">Четыре этапа и <span class="accent">четыре класса инструментов</span></h2>
+      <div class="rule"></div>
+
+      <div class="arch">
+        <div class="arch__layer l1">
+          <div class="step">Этап 1</div>
+          <h3>Код</h3>
+          <p>Читаем исходники, ищем опасные паттерны.</p>
+          <div class="chips"><span class="chip">Статический анализ</span></div>
+        </div>
+        <div class="arch__layer l2">
+          <div class="step">Этап 2</div>
+          <h3>Зависимости</h3>
+          <p>Сверяем библиотеки с базой уязвимостей.</p>
+          <div class="chips"><span class="chip">Анализ зависимостей</span></div>
+        </div>
+        <div class="arch__layer l3">
+          <div class="step">Этап 3</div>
+          <h3>Запуск</h3>
+          <p>Атакуем работающее приложение снаружи.</p>
+          <div class="chips"><span class="chip">Динамический анализ</span></div>
+        </div>
+        <div class="arch__layer l4">
+          <div class="step">Этап 4</div>
+          <h3>Эксплуатация</h3>
+          <p>Логи, мониторинг, реагирование.</p>
+          <div class="chips"><span class="chip">Мониторинг</span><span class="chip">Логи</span></div>
+        </div>
+      </div>
+
+      <div class="card is-accent" style="margin-top:26px; padding:20px 26px;">
+        <p style="font-size:15.5px; color:var(--ink-soft); line-height:1.6;">
+          Статический анализ видит код, но не видит рантайм. Динамический видит рантайм, но не видит код.
+          <strong>Вместе они дают полную картину.</strong>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5. СТАТИЧЕСКИЙ АНАЛИЗ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Этап 1 · Статический анализ</div>
+      <h2 class="head">Анализ <span class="accent">исходного кода</span></h2>
+      <div class="rule"></div>
+
+      <div class="split top">
+        <div>
+          <p class="lead">
+            Статический анализ (SAST) читает код и ищет паттерны,
+            которые приводят к уязвимостям — без запуска приложения.
+          </p>
+
+          <ul class="checks" style="margin-top:22px;">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span><b>Опасные вызовы</b>: eval, exec, небезопасный SQL</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span><b>Захардкоженные секреты</b>: пароли, ключи в коде</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span><b>Устаревшая криптография</b>: MD5, SHA-1</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span><b>Отсутствие проверки</b> входных данных</span></li>
+          </ul>
+        </div>
+
+        <div class="card is-accent" style="padding:26px;">
+          <h3 style="font-size:18px; margin-bottom:14px;">Связано с OWASP Top 10</h3>
+          <p style="font-size:14.5px; line-height:1.65;">
+            Находки статического анализа напрямую соответствуют категориям:<br>
+            <strong>A03:2021 Injection</strong> · <strong>A07:2021 Identification Failures</strong>
+            · <strong>A02:2021 Cryptographic Failures</strong>
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 6. BANDIT ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Инструмент · Bandit</div>
+      <h2 class="head">Статический анализ для <span class="accent">Python и Flask</span></h2>
+      <div class="rule"></div>
+
+      <div class="split top">
+        <div>
+          <p class="lead" style="margin-bottom:18px;">
+            <strong>Bandit</strong> — бесплатный анализатор кода Python.
+            Находит типичные уязвимости и сортирует их по уровням критичности:
+            <strong>низкий, средний, высокий</strong>.
+          </p>
+
+          <div class="code">
+<span class="c-com"># Установка и запуск</span>
+<span class="c-fn">pip</span> install bandit
+<span class="c-fn">bandit</span> -r . -f html -o bandit_report.html
+
+<span class="c-com"># Что найдёт:</span>
+<span class="c-err">высокий</span>  eval(user_input)           <span class="c-com">→ Инъекция</span>
+<span class="c-err">высокий</span>  password = "secret123"     <span class="c-com">→ Секрет в коде</span>
+<span class="c-err">средний</span> hashlib.md5(...)          <span class="c-com">→ Слабая криптография</span>
+          </div>
+        </div>
+
+        <div class="card is-green" style="padding:26px;">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          </div>
+          <h3 style="font-size:18px;">Что важно</h3>
+          <p style="font-size:14.5px; line-height:1.6;">
+            Bandit не волшебный. Логические ошибки он не найдёт.
+            Но грубые — найдёт, и это уже большой шаг вперёд.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 7. АНАЛИЗ ЗАВИСИМОСТЕЙ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Этап 2 · Анализ зависимостей</div>
+      <h2 class="head">Анализ <span class="accent">зависимостей</span></h2>
+      <div class="rule"></div>
+
+      <div class="split top">
+        <div>
+          <p class="lead">
+            Современные приложения на 70–90% состоят из чужих библиотек.
+            Если в одной из них есть известная уязвимость — <strong>вы её унаследовали</strong>,
+            даже если ваш код идеален.
+          </p>
+
+          <ul class="checks" style="margin-top:22px;">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span>Сверяем версии с <b>базой уязвимостей</b></span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span>Получаем список <b>что обновить</b></span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span>Связано с <b>A06:2021 Vulnerable Components</b></span></li>
+          </ul>
+        </div>
+
+        <div class="card is-amber" style="padding:26px;">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          </div>
+          <p class="quote" style="font-size:20px;">Одна уязвимая библиотека — <span class="hl">вся система</span> уязвима.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 8. PIP-AUDIT ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Инструмент · pip-audit</div>
+      <h2 class="head">Анализ зависимостей <span class="accent">в Python</span></h2>
+      <div class="rule"></div>
+
+      <div class="split top">
+        <div>
+          <p class="lead" style="margin-bottom:18px;">
+            <strong>pip-audit</strong> сверяет ваши зависимости с базой
+            известных уязвимостей (PyPI Advisory Database + OSV).
+          </p>
+
+          <div class="code">
+<span class="c-com"># Установка и запуск</span>
+<span class="c-fn">pip</span> install pip-audit
+<span class="c-fn">pip-audit</span>
+
+<span class="c-com"># Типичный вывод:</span>
+Found <span class="c-num">2</span> known vulnerabilities
+<span class="c-err">flask 2.2.0</span>  <span class="c-com">→ CVE-2023-XXXX, fix: ≥2.3.2</span>
+<span class="c-err">jinja2 3.0.0</span> <span class="c-com">→ CVE-2024-XXXX, fix: ≥3.1.4</span>
+
+<span class="c-com"># Обновляем:</span>
+<span class="c-fn">pip</span> install --upgrade flask jinja2
+          </div>
+        </div>
+
+        <div class="card is-green" style="padding:26px;">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          </div>
+          <h3 style="font-size:18px;">Почему это важно</h3>
+          <p style="font-size:14.5px; line-height:1.6;">
+            Большинство реальных взломов происходят через
+            устаревшие зависимости. Обновление — самый
+            дешёвый способ закрыть дыру.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 9. ДИНАМИЧЕСКИЙ АНАЛИЗ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Этап 3 · Динамический анализ</div>
+      <h2 class="head">Анализ <span class="accent">работающего приложения</span></h2>
+      <div class="rule"></div>
+
+      <div class="split top">
+        <div>
+          <p class="lead">
+            Динамический анализ (DAST) смотрит на приложение
+            <strong>снаружи</strong> — как это делал бы атакующий.
+          </p>
+
+          <ul class="checks" style="margin-top:22px;">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span>Отправляет <b>запросы</b> и анализирует ответы</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span>Ищет <b>XSS, SQL-инъекции</b>, открытые эндпоинты</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span>Проверяет <b>заголовки безопасности</b></span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span>Ловит то, чего <b>не видит статический анализ</b>: поведение в рантайме</span></li>
+          </ul>
+        </div>
+
+        <div class="card is-sky" style="padding:26px;">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </div>
+          <p class="quote" style="font-size:20px;">Динамический анализ — это <span class="hl">взгляд хакера</span> на ваше приложение.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 10. OWASP ZAP ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Инструмент · OWASP ZAP</div>
+      <h2 class="head">Динамический анализ <span class="accent">за одну команду</span></h2>
+      <div class="rule"></div>
+
+      <div class="split top">
+        <div>
+          <p class="lead" style="margin-bottom:18px;">
+            <strong>OWASP ZAP</strong> — стандарт де-факто для динамического анализа.
+            Базовое сканирование проверяет приложение и выдаёт отчёт
+            с предупреждениями по уровням риска.
+          </p>
+
+          <div class="code">
+<span class="c-com"># 1. Поднимаем приложение</span>
+<span class="c-fn">flask</span> run --port 5000
+
+<span class="c-com"># 2. В другом терминале — сканируем</span>
+<span class="c-fn">docker</span> run -t owasp/zap2docker-stable \
+  zap-baseline.py \
+  -t http://host.docker.internal:5000 \
+  -r zap_report.html
+
+<span class="c-com"># Итог в отчёте:</span>
+<span class="c-err">высокий</span>:    2  <span class="c-com">(XSS, отсутствие CSP)</span>
+<span class="c-err">средний</span>:   4  <span class="c-com">(отсутствующие заголовки)</span>
+<span class="c-suc">низкий</span>:    6
+          </div>
+        </div>
+
+        <div class="card is-green" style="padding:26px;">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          </div>
+          <h3 style="font-size:18px;">Не требует пентеста</h3>
+          <p style="font-size:14.5px; line-height:1.6;">
+            Базовое сканирование — это минимум усилий и максимум
+            пользы для учебного проекта. 5 минут — и у вас
+            отчёт о безопасности.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 11. СВЯЗЬ С OWASP TOP 10 ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Связка</div>
+      <h2 class="head">Как инструменты <span class="accent">ложатся на OWASP Top 10</span></h2>
+      <div class="rule"></div>
+
+      <div class="grid g3">
+        <div class="card is-accent">
+          <h3 style="font-size:15px;">A03 · Injection</h3>
+          <p><strong>Статический анализ</strong>: Bandit найдёт eval, SQL-конкатенацию.</p>
+          <p><strong>Динамический анализ</strong>: ZAP попробует инъекцию в формы.</p>
+        </div>
+        <div class="card is-sky">
+          <h3 style="font-size:15px;">A02 · Cryptographic Failures</h3>
+          <p><strong>Статический анализ</strong>: Bandit найдёт MD5, HTTP вместо HTTPS.</p>
+          <p><strong>Динамический анализ</strong>: ZAP проверит TLS и заголовки.</p>
+        </div>
+        <div class="card is-green">
+          <h3 style="font-size:15px;">A06 · Vulnerable Components</h3>
+          <p><strong>Анализ зависимостей</strong>: pip-audit сверит версии с базой уязвимостей.</p>
+        </div>
+        <div class="card is-amber">
+          <h3 style="font-size:15px;">A01 · Broken Access Control</h3>
+          <p><strong>Динамический анализ</strong>: ZAP пройдёт по эндпоинтам без авторизации.</p>
+        </div>
+        <div class="card is-rose">
+          <h3 style="font-size:15px;">A07 · Auth Failures</h3>
+          <p><strong>Статический анализ</strong>: Bandit найдёт захардкоженные пароли.</p>
+          <p><strong>Динамический анализ</strong>: ZAP проверит сессии и cookies.</p>
+        </div>
+        <div class="card is-accent">
+          <h3 style="font-size:15px;">A05 · Security Misconfiguration</h3>
+          <p><strong>Динамический анализ</strong>: ZAP найдёт отладочный режим, открытые заголовки, листинг директорий.</p>
+        </div>
+      </div>
+
+      <div class="card is-accent" style="margin-top:22px; padding:18px 26px;">
+        <p style="font-size:15px; color:var(--ink-soft);">
+          Ваши <strong>5 выбранных атак</strong> из OWASP Top 10 должны быть покрыты
+          хотя бы одним инструментом + ручным тест-кейсом.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 12. МЕТРИКИ · КРИТИЧНОСТЬ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Метрики · 1</div>
+      <h2 class="head">Количество уязвимостей <span class="accent">по критичности</span></h2>
+      <div class="rule"></div>
+
+      <div class="split top">
+        <div>
+          <p class="lead" style="margin-bottom:20px;">
+            Не «есть уязвимости», а <strong>сколько их и насколько они опасны</strong>.
+            Разбивка: <strong>критический, высокий, средний, низкий</strong> — то, что вы получаете
+            из отчётов Bandit, pip-audit и ZAP.
+          </p>
+
+          <div class="card is-accent" style="padding:20px 24px;">
+            <p style="font-size:14.5px; color:var(--ink-soft);">
+              Главный показатель — <strong>сравнение до и после</strong>.
+              Если до было 4 высоких, а после — 0 высоких, это конкретный результат.
+            </p>
+          </div>
+        </div>
+
+        <div class="card" style="padding:26px;">
+          <h3 style="font-size:17px; margin-bottom:18px;">Пример · было → стало</h3>
+          <div class="sev">
+            <div class="sev__row">
+              <span>Критический</span>
+              <div class="sev__bar"><div class="sev__fill crit" style="width:0%"></div></div>
+              <span class="sev__val">0 → 0</span>
+            </div>
+            <div class="sev__row">
+              <span>Высокий</span>
+              <div class="sev__bar"><div class="sev__fill high" style="width:80%"></div></div>
+              <span class="sev__val">5 → 0</span>
+            </div>
+            <div class="sev__row">
+              <span>Средний</span>
+              <div class="sev__bar"><div class="sev__fill med" style="width:60%"></div></div>
+              <span class="sev__val">9 → 3</span>
+            </div>
+            <div class="sev__row">
+              <span>Низкий</span>
+              <div class="sev__bar"><div class="sev__fill low" style="width:70%"></div></div>
+              <span class="sev__val">11 → 9</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 13. МЕТРИКИ · СВИ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Метрики · 2</div>
+      <h2 class="head">Время исправления · <span class="accent">СВИ</span></h2>
+      <div class="rule"></div>
+
+      <div class="split top">
+        <div>
+          <p class="lead">
+            <strong>Среднее время исправления</strong> (СВИ, MTTR) — сколько времени
+            проходит от обнаружения уязвимости до её закрытия.
+          </p>
+
+          <ul class="checks" style="margin-top:22px;">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span><b>Критический</b> — часы</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span><b>Высокий</b> — дни</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span><b>Средний</b> — недели</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg><span><b>Низкий</b> — по возможности</span></li>
+          </ul>
+        </div>
+
+        <div class="card is-amber" style="padding:26px;">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          </div>
+          <h3 style="font-size:18px;">Что писать в отчёте</h3>
+          <p style="font-size:14.5px; line-height:1.65; margin-top:8px;">
+            «Нашли 5 высоких в понедельник — закрыли за 6 часов.
+            Нашли 9 средних — закрыли за 3 дня.»
+          </p>
+          <p style="font-size:14.5px; line-height:1.65; margin-top:10px; color:var(--muted);">
+            Это дисциплинирует и показывает взрослый подход.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 14. МЕТРИКИ · ПОКРЫТИЕ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Метрики · 3</div>
+      <h2 class="head">Покрытие <span class="accent">проверками</span></h2>
+      <div class="rule"></div>
+
+      <p class="lead" style="margin-bottom:22px;">
+        Вы выбрали <strong>5 атак</strong> из OWASP Top 10. Сколько из них покрыто
+        конкретными тест-кейсами или сканером?
+      </p>
+
+      <div class="grid g3">
+        <div class="card is-green">
+          <h3 style="font-size:15px;">A03 · Injection</h3>
+          <p>Тест-кейс: попытка SQL-инъекции в форму логина → приложение не падает, БД не уязвима.</p>
+        </div>
+        <div class="card is-sky">
+          <h3 style="font-size:15px;">A07 · Auth Failures</h3>
+          <p>Тест-кейс: подбор пароля → блокировка после N попыток.</p>
+        </div>
+        <div class="card is-accent">
+          <h3 style="font-size:15px;">A01 · Access Control</h3>
+          <p>Тест-кейс: доступ к /admin без роли → 403.</p>
+        </div>
+        <div class="card is-amber">
+          <h3 style="font-size:15px;">A03 · XSS</h3>
+          <p>Тест-кейс: ввод <code>&lt;script&gt;alert(1)&lt;/script&gt;</code> → отображается как текст, не исполняется.</p>
+        </div>
+        <div class="card is-rose">
+          <h3 style="font-size:15px;">A05 · Misconfiguration</h3>
+          <p>Проверка: отладочный режим выключен, заголовки безопасности есть.</p>
+        </div>
+        <div class="card is-accent" style="background: var(--accent-soft); border-color: #c7d2fe;">
+          <h3 style="font-size:15px; color: var(--accent);">Итог</h3>
+          <p style="color:var(--ink-soft);">5 из 5 атак покрыты хотя бы одним инструментом + ручным тестом.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 15. ПРИМЕР ОТЧЁТА ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Пример · Было → Стало</div>
+      <h2 class="head">Как это выглядит <span class="accent">в отчёте</span></h2>
+      <div class="rule"></div>
+
+      <div class="compare">
+        <div class="compare__col">
+          <div class="compare__head">
+            <h3>До защиты</h3>
+            <span class="tag">исходное</span>
+          </div>
+          <ul>
+            <li><b>Bandit:</b> 1 высокий, 3 средних, 5 низких</li>
+            <li><b>pip-audit:</b> 2 уязвимости (1 высокая, 1 средняя)</li>
+            <li><b>Базовое сканирование ZAP:</b> 2 высоких (XSS, CSP), 4 средних, 6 низких</li>
+            <li><b>Итого:</b> 5 высоких, 9 средних, 11 низких</li>
+          </ul>
+        </div>
+
+        <div class="compare__col win">
+          <div class="compare__head">
+            <h3>После защиты</h3>
+            <span class="tag">исправлено</span>
+          </div>
+          <ul>
+            <li><b>Bandit:</b> 0 высоких, 1 средний, 4 низких</li>
+            <li><b>pip-audit:</b> 0 уязвимостей</li>
+            <li><b>Базовое сканирование ZAP:</b> 0 высоких, 2 средних, 5 низких</li>
+            <li><b>Итого:</b> 0 высоких, 3 средних, 9 низких</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card is-green" style="margin-top:22px; padding:20px 26px;">
+        <p style="font-size:15.5px; color:var(--ink-soft);">
+          <strong style="color:var(--green);">Главный вывод:</strong>
+          все высокие уязвимости закрыты, количество средних снижено с 9 до 3.
+          Это конкретно, измеримо, воспроизводимо.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 16. ROADMAP ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Практика · Дорожная карта</div>
+      <h2 class="head">Шесть шагов <span class="accent">для вашего проекта</span></h2>
+      <div class="rule"></div>
+
+      <div class="grid g3">
+        <div class="card is-accent">
+          <div class="card__num">1</div>
+          <h3 style="font-size:15px;">Bandit по коду</h3>
+          <p>Сохранить отчёт, записать исходные числа.</p>
+        </div>
+        <div class="card is-sky">
+          <div class="card__num">2</div>
+          <h3 style="font-size:15px;">pip-audit</h3>
+          <p>Проверить зависимости, обновить критичное.</p>
+        </div>
+        <div class="card is-green">
+          <div class="card__num">3</div>
+          <h3 style="font-size:15px;">ZAP базовое</h3>
+          <p>Запустить приложение, снять отчёт динамического анализа.</p>
+        </div>
+        <div class="card is-amber">
+          <div class="card__num">4</div>
+          <h3 style="font-size:15px;">Исправить</h3>
+          <p>Только то, что относится к вашим 5 атакам.</p>
+        </div>
+        <div class="card is-rose">
+          <div class="card__num">5</div>
+          <h3 style="font-size:15px;">Повторить</h3>
+          <p>Прогнать все три инструмента заново, снять новые числа.</p>
+        </div>
+        <div class="card is-accent" style="background: var(--accent-soft); border-color: #c7d2fe;">
+          <div class="card__num" style="color: rgba(79,70,229,.15);">6</div>
+          <h3 style="font-size:15px; color:var(--accent);">Оформить отчёт</h3>
+          <p style="color:var(--ink-soft);">Было → стало · что делал · результат.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 17. КОМАНДЫ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Шпаргалка · Команды</div>
+      <h2 class="head">Что запускать <span class="accent">локально</span></h2>
+      <div class="rule"></div>
+
+      <div class="code" style="font-size:13.5px;">
+<span class="c-com"># ==== Этап 1: Статический анализ ====</span>
+<span class="c-fn">pip</span> install bandit
+<span class="c-fn">bandit</span> -r . -f html -o bandit_before.html
+
+<span class="c-com"># ==== Этап 2: Анализ зависимостей ====</span>
+<span class="c-fn">pip</span> install pip-audit
+<span class="c-fn">pip-audit</span>
+
+<span class="c-com"># ==== Этап 3: Динамический анализ ====</span>
+<span class="c-com"># терминал 1:</span>
+<span class="c-fn">flask</span> run --port 5000
+
+<span class="c-com"># терминал 2:</span>
+<span class="c-fn">docker</span> run -t owasp/zap2docker-stable \
+  zap-baseline.py -t http://host.docker.internal:5000 \
+  -r zap_before.html
+
+<span class="c-com"># ==== Этап 4: Исправили ====</span>
+<span class="c-com"># ...правим код, обновляем зависимости...</span>
+
+<span class="c-com"># ==== Этап 5: Повторяем ====</span>
+<span class="c-fn">bandit</span> -r . -f html -o bandit_after.html
+<span class="c-fn">pip-audit</span>
+<span class="c-fn">docker</span> run -t owasp/zap2docker-stable \
+  zap-baseline.py -t http://host.docker.internal:5000 \
+  -r zap_after.html
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 18. ЧЕК-ЛИСТ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Практика · Чек-лист</div>
+      <h2 class="head">Что должно быть <span class="accent">в отчёте</span></h2>
+      <div class="rule"></div>
+
+      <div class="grid g2" style="gap:14px;">
+        <div class="card is-accent" style="padding:16px 20px;">
+          <p style="font-size:14.5px;"><strong>1.</strong> Команды, которые запускались</p>
+        </div>
+        <div class="card is-sky" style="padding:16px 20px;">
+          <p style="font-size:14.5px;"><strong>2.</strong> Версии инструментов и даты прогонов</p>
+        </div>
+        <div class="card is-green" style="padding:16px 20px;">
+          <p style="font-size:14.5px;"><strong>3.</strong> Числа «до» по критичности</p>
+        </div>
+        <div class="card is-amber" style="padding:16px 20px;">
+          <p style="font-size:14.5px;"><strong>4.</strong> Что исправлено и как</p>
+        </div>
+        <div class="card is-rose" style="padding:16px 20px;">
+          <p style="font-size:14.5px;"><strong>5.</strong> Числа «после» по критичности</p>
+        </div>
+        <div class="card is-accent" style="padding:16px 20px;">
+          <p style="font-size:14.5px;"><strong>6.</strong> Среднее время исправления для высоких и критических</p>
+        </div>
+        <div class="card is-sky" style="padding:16px 20px;">
+          <p style="font-size:14.5px;"><strong>7.</strong> Покрытие 5 атак тест-кейсами</p>
+        </div>
+        <div class="card is-green" style="padding:16px 20px;">
+          <p style="font-size:14.5px;"><strong>8.</strong> Ссылки на отчёты инструментов</p>
+        </div>
+      </div>
+
+      <div class="card is-amber" style="margin-top:20px; padding:18px 24px;">
+        <p style="font-size:14.5px; color:var(--ink-soft);">
+          Отчёт должен быть <strong>воспроизводимым</strong>: любой может повторить
+          и получить то же самое. Это профессиональный подход.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 19. АНТИПАТТЕРНЫ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Антипаттерны</div>
+      <h2 class="head">Пять способов <span class="accent">сделать вид</span>, что тестировал</h2>
+      <div class="rule"></div>
+
+      <div class="grid g2" style="gap:14px;">
+        <div class="card is-rose" style="padding:20px 22px;">
+          <h3 style="font-size:15px;">1. Просканировал — не прочитал</h3>
+          <p>Bandit выдал 40 находок. Закрыл «как ложные» без разбора. Самообман.</p>
+        </div>
+        <div class="card is-rose" style="padding:20px 22px;">
+          <h3 style="font-size:15px;">2. Исправил одну высокую</h3>
+          <p>Остальные не смотрел. Средняя через цепочку превращается в высокую.</p>
+        </div>
+        <div class="card is-rose" style="padding:20px 22px;">
+          <h3 style="font-size:15px;">3. Запустил один раз в начале</h3>
+          <p>Смысл в повторяемости: до → исправил → после. Иначе это «поигрались».</p>
+        </div>
+        <div class="card is-rose" style="padding:20px 22px;">
+          <h3 style="font-size:15px;">4. Отчёт в виде скриншота</h3>
+          <p>Нужны команды, версии, даты. Иначе нельзя воспроизвести.</p>
+        </div>
+        <div class="card is-rose" style="padding:20px 22px; grid-column: 1 / -1;">
+          <h3 style="font-size:15px;">5. Безопасность только в коде</h3>
+          <p>БД без пароля, отладочный режим, открытые эндпоинты — уязвимость, даже если код идеален. Динамический анализ это поймает, статический — нет.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 20. ЗАЧЕМ ЭТО ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Зачем это вам</div>
+      <h2 class="head">Не только <span class="accent">для оценки</span> в колледже</h2>
+      <div class="rule"></div>
+
+      <div class="grid g3">
+        <div class="card is-accent">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <h3 style="font-size:16px;">На собеседовании</h3>
+          <p>«Работали со статическим и динамическим анализом? Знаете Bandit, pip-audit, ZAP?» — и вы уверенно говорите «да».</p>
+        </div>
+        <div class="card is-sky">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>
+          </div>
+          <h3 style="font-size:16px;">В портфолио</h3>
+          <p>Проект с отчётом «до → стало» — сильный аргумент на GitHub.</p>
+        </div>
+        <div class="card is-green">
+          <div class="card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          </div>
+          <h3 style="font-size:16px;">В работе</h3>
+          <p>Вы становитесь специалистом, который не просто «нажимает кнопки», а понимает контекст.</p>
+        </div>
+      </div>
+
+      <div class="card is-accent" style="margin-top:24px; padding:22px 26px;">
+        <p style="font-size:15.5px; color:var(--ink-soft); line-height:1.6;">
+          «Я в своём проекте прошёл цикл полностью: от уязвимого кода до подтверждённого
+          исправления с метриками» — это сильно отличается от «я знаю слова».
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 21. ИТОГ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="eyebrow">Итог</div>
+      <h2 class="head">Безопасность — это <span class="accent">процесс, а не состояние</span></h2>
+      <div class="rule"></div>
+
+      <div class="stack">
+        <div class="stack__col">
+          <h3>Что мы узнали</h3>
+          <div class="meta">Концепция</div>
+          <ul>
+            <li>Сдвиг влево и безопасная разработка</li>
+            <li>Статический и динамический анализ</li>
+            <li>Bandit · pip-audit · ZAP</li>
+          </ul>
+        </div>
+        <div class="stack__col">
+          <h3>Что будем делать</h3>
+          <div class="meta">Практика</div>
+          <ul>
+            <li>6 шагов дорожной карты</li>
+            <li>Метрики до/после</li>
+            <li>Воспроизводимый отчёт</li>
+          </ul>
+        </div>
+        <div class="stack__col">
+          <h3>Что получим</h3>
+          <div class="meta">Результат</div>
+          <ul>
+            <li>Доказанную защиту</li>
+            <li>Портфолио-кейс</li>
+            <li>Взрослый подход к безопасности</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card is-accent" style="margin-top:24px; padding:24px 28px;">
+        <p style="font-size:16px; line-height:1.6; color:var(--ink-soft);">
+          <strong>OWASP Top 10</strong> — карта того, что бывает.
+          <strong>Безопасная разработка и метрики</strong> — способ пройти эту карту осознанно и с доказательствами.
+          <strong>Ваш проект</strong> — первый шаг.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 22. ФИНАЛ ============ -->
+  <section class="slide">
+    <div class="slide__inner">
+      <div class="center">
+        <div class="eyebrow">Напутствие</div>
+        <h2 class="head" style="max-width:26ch; margin-left:auto; margin-right:auto;">
+          Первый шаг — <span class="accent">ваш проект</span>
+        </h2>
+        <div class="rule" style="margin-left:auto; margin-right:auto;"></div>
+
+        <p class="lead" style="max-width:64ch; margin:0 auto 30px;">
+          На практике — вперёд, к первому отчёту. Пройдите цикл целиком:
+          от уязвимого кода до подтверждённого исправления с метриками.
+        </p>
+
+        <div class="grid g3" style="max-width: 1000px; margin:0 auto; text-align:left;">
+          <div class="card is-accent">
+            <h3 style="font-size:15px;">Запустите инструменты</h3>
+            <p>Bandit → pip-audit → ZAP. Сохраните отчёты «до».</p>
+          </div>
+          <div class="card is-sky">
+            <h3 style="font-size:15px;">Исправьте 5 атак</h3>
+            <p>Только то, что выбрали. Не распыляйтесь.</p>
+          </div>
+          <div class="card is-green">
+            <h3 style="font-size:15px;">Докажите результат</h3>
+            <p>Числа «до → стало», среднее время исправления, покрытие тест-кейсами.</p>
+          </div>
+        </div>
+
+        <p style="margin-top:40px; font-size:15px; color:var(--muted);">
+          Спасибо за семестр · до защиты проекта
+        </p>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="brand">Безопасная разработка · <span>Метрики защиты</span></div>
+
+<div class="chrome">
+  <div class="counter"><b id="cur">01</b> / <span id="total">22</span></div>
+  <button class="navbtn" id="prev" aria-label="Назад">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <button class="navbtn" id="next" aria-label="Вперёд">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+  </button>
+</div>
+
+<div class="hint" id="hint">
+  <kbd>←</kbd> <kbd>→</kbd> для навигации · <kbd>Space</kbd> вперёд
+</div>
+
+<script>
+  (function () {
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const total = slides.length;
+    const curEl = document.getElementById('cur');
+    const totalEl = document.getElementById('total');
+    const bar = document.getElementById('progressBar');
+    const hint = document.getElementById('hint');
+
+    let index = 0;
+
+    totalEl.textContent = String(total).padStart(2, '0');
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+
+    function go(i) {
+      index = Math.max(0, Math.min(total - 1, i));
+      slides.forEach((s, k) => s.classList.toggle('active', k === index));
+      curEl.textContent = pad(index + 1);
+      bar.style.width = ((index + 1) / total * 100) + '%';
+      if (index > 0) hint.classList.add('hide');
+    }
+
+    function next() { go(index + 1); }
+    function prev() { go(index - 1); }
+
+    document.getElementById('next').addEventListener('click', next);
+    document.getElementById('prev').addEventListener('click', prev);
+
+    document.addEventListener('keydown', (e) => {
+      switch (e.key) {
+        case 'ArrowRight':
+        case 'ArrowDown':
+        case 'PageDown':
+        case ' ':
+          e.preventDefault(); next(); break;
+        case 'ArrowLeft':
+        case 'ArrowUp':
+        case 'PageUp':
+          e.preventDefault(); prev(); break;
+        case 'Home':
+          e.preventDefault(); go(0); break;
+        case 'End':
+          e.preventDefault(); go(total - 1); break;
+      }
+    });
+
+    let wheelLock = false;
+    window.addEventListener('wheel', (e) => {
+      if (wheelLock) return;
+      if (Math.abs(e.deltaY) < 24) return;
+      wheelLock = true;
+      if (e.deltaY > 0) next(); else prev();
+      setTimeout(() => { wheelLock = false; }, 550);
+    }, { passive: true });
+
+    go(0);
+  })();
+</script>
+
+</body>
+</html>
